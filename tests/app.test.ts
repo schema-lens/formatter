@@ -75,6 +75,92 @@ describe('formatter API', () => {
     expect(response.body).toBe("SELECT\n  'Ísland'\nFROM\n  dual;");
   });
 
+  it('applies format options from query parameters', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/oracle',
+      query: {
+        keywordCase: 'upper',
+        dataTypeCase: 'lower',
+        tabWidth: '4',
+        expressionWidth: '20',
+        linesBetweenQueries: '2',
+      },
+      headers: { 'content-type': 'application/sql' },
+      payload: 'create table "T" ("ID" NUMBER(10) not null, "NAME" VARCHAR2(50)); drop table "T";',
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toBe(
+      'CREATE TABLE "T" (\n    "ID" number(10) NOT NULL,\n    "NAME" varchar2(50)\n);\n\n\nDROP TABLE "T";'
+    );
+  });
+
+  it.each([
+    {
+      keywordCase: 'lower',
+      expected:
+        'alter table "T"\nadd constraint "FK" foreign key ("A") references "R" ("A");\n\n' +
+        'create table "T" (\n  "A" INTEGER,\n  "B" TIMESTAMP(6) WITH TIME ZONE,\n' +
+        '  constraint "PK" primary key ("A"),\n  constraint "CK" check (length("A") > 0)\n) tablespace "TS";\n\n' +
+        'drop table "T" cascade constraints;',
+    },
+    {
+      keywordCase: 'upper',
+      expected:
+        'ALTER TABLE "T"\nADD CONSTRAINT "FK" FOREIGN KEY ("A") REFERENCES "R" ("A");\n\n' +
+        'CREATE TABLE "T" (\n  "A" INTEGER,\n  "B" TIMESTAMP(6) WITH TIME ZONE,\n' +
+        '  CONSTRAINT "PK" PRIMARY KEY ("A"),\n  CONSTRAINT "CK" CHECK (LENGTH("A") > 0)\n) TABLESPACE "TS";\n\n' +
+        'DROP TABLE "T" CASCADE CONSTRAINTS;',
+    },
+  ])('applies $keywordCase keyword case to all Oracle DDL keywords', async ({ keywordCase, expected }) => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/oracle',
+      query: { keywordCase, dataTypeCase: 'upper' },
+      headers: { 'content-type': 'application/sql' },
+      payload:
+        'Alter Table "T" Add Constraint "FK" Foreign Key ("A") References "R" ("A");' +
+        'Create Table "T" ("A" Integer, "B" Timestamp(6) With Time Zone, Constraint "PK" Primary Key ("A"), ' +
+        'Constraint "CK" Check (Length("A") > 0)) Tablespace "TS";' +
+        'Drop Table "T" Cascade Constraints;',
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toBe(expected);
+  });
+
+  it('indents with tabs when requested', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/oracle',
+      query: { useTabs: 'true', expressionWidth: '20' },
+      headers: { 'content-type': 'application/sql' },
+      payload: 'CREATE TABLE "T" ("ID" NUMBER(10) NOT NULL, "NAME" VARCHAR2(50));',
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toBe('CREATE TABLE "T" (\n\t"ID" NUMBER(10) NOT NULL,\n\t"NAME" VARCHAR2(50)\n);');
+  });
+
+  it.each<Record<string, string>>([
+    { keywordCase: 'title' },
+    { dataTypeCase: '' },
+    { tabWidth: '0' },
+    { tabWidth: 'two' },
+    { useTabs: 'maybe' },
+    { expressionWidth: '10' },
+    { linesBetweenQueries: '6' },
+    { identifierCase: 'upper' },
+  ])('rejects invalid format options %o', async (query) => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/oracle',
+      query,
+      headers: { 'content-type': 'application/sql' },
+      payload: 'SELECT 1 FROM dual;',
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.body).toBe('');
+  });
+
   it('preserves the original Oracle DDL formatting', async () => {
     const response = await app.inject({
       method: 'POST',

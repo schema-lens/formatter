@@ -1,8 +1,25 @@
 import Fastify from 'fastify';
-import { formatOracleSql } from './format.ts';
+import { formatOracleSql, LETTER_CASES, type OracleFormatOptions } from './format.ts';
+
+const ORACLE_FORMAT_OPTIONS_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    keywordCase: { type: 'string', enum: LETTER_CASES },
+    dataTypeCase: { type: 'string', enum: LETTER_CASES },
+    tabWidth: { type: 'integer', minimum: 1, maximum: 8 },
+    useTabs: { type: 'boolean' },
+    expressionWidth: { type: 'integer', minimum: 20, maximum: 500 },
+    linesBetweenQueries: { type: 'integer', minimum: 0, maximum: 5 },
+  },
+};
 
 export const buildApp = ({ logger = false } = {}) => {
-  const app = Fastify({ logger, exposeHeadRoutes: false });
+  const app = Fastify({
+    logger,
+    exposeHeadRoutes: false,
+    ajv: { customOptions: { removeAdditional: false } },
+  });
 
   app.addContentTypeParser('application/sql', { parseAs: 'string' }, (_request, body, done) => {
     done(null, body);
@@ -22,9 +39,11 @@ export const buildApp = ({ logger = false } = {}) => {
     }
   );
 
-  app.all<{ Body: string }>(
+  app.all<{ Body: string; Querystring: Partial<OracleFormatOptions> }>(
     '/oracle',
     {
+      schema: { querystring: ORACLE_FORMAT_OPTIONS_SCHEMA },
+      attachValidation: true,
       onRequest: async (request, reply) => {
         if (request.method !== 'POST') {
           return reply.code(405).send();
@@ -36,8 +55,12 @@ export const buildApp = ({ logger = false } = {}) => {
       },
     },
     async (request, reply) => {
+      if (request.validationError) {
+        return reply.code(400).send();
+      }
+
       try {
-        const sql = formatOracleSql(request.body ?? '');
+        const sql = formatOracleSql(request.body ?? '', request.query);
         return reply.type('application/sql').send(Buffer.from(sql));
       } catch {
         return reply.code(400).send();
