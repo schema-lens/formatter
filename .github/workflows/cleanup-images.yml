@@ -1,0 +1,27 @@
+name: Clean up Docker images
+
+on:
+  schedule:
+    - cron: '0 0 * * MON'
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Log what would be deleted without deleting anything
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-image
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    permissions:
+      packages: write
+
+    uses: schema-lens/ci-templates/.github/workflows/cleanup-images.yml@master
+    with:
+      dry-run: ${{ inputs.dry-run == true }}
