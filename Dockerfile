@@ -11,8 +11,9 @@ ENV NODE_ENV=production
 
 WORKDIR /app
 COPY --from=dependencies --chown=0:0 /app/node_modules ./node_modules
-COPY --chown=0:0 --chmod=444 package.json ./
-COPY --from=dependencies --chown=0:0 --chmod=444 /app/licenses.json ./
+COPY --chown=0:0 --chmod=0444 package.json ./
+COPY --chown=0:0 --chmod=0444 LICENSE /licenses/LICENSE
+COPY --from=dependencies --chown=0:0 --chmod=0444 /app/licenses.json ./
 COPY --chown=0:0 src/ ./src/
 
 RUN chmod -R a-w /app \
