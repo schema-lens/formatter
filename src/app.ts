@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import Fastify from 'fastify';
 import { formatOracleSql, LETTER_CASES, type OracleFormatOptions } from './format.ts';
 
@@ -14,7 +15,9 @@ const ORACLE_FORMAT_OPTIONS_SCHEMA = {
   },
 };
 
-export const buildApp = ({ logger = false } = {}) => {
+const LICENSES_FILE = new URL('../licenses.json', import.meta.url);
+
+export const buildApp = ({ logger = false, licensesFile = LICENSES_FILE } = {}) => {
   const app = Fastify({
     logger,
     exposeHeadRoutes: false,
@@ -36,6 +39,27 @@ export const buildApp = ({ logger = false } = {}) => {
     },
     async (_request, reply) => {
       return reply.type('application/json').send({ status: 'UP' });
+    }
+  );
+
+  app.all(
+    '/licenses',
+    {
+      onRequest: async (request, reply) => {
+        if (request.method !== 'GET') {
+          return reply.code(405).send();
+        }
+      },
+    },
+    async (_request, reply) => {
+      try {
+        return reply.type('application/json').send(await readFile(licensesFile));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+          return reply.code(404).send();
+        }
+        throw error;
+      }
     }
   );
 

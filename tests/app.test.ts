@@ -35,6 +35,29 @@ describe('formatter API', () => {
     expect(response.json()).toEqual({ status: 'UP' });
   });
 
+  it.each(['POST', 'PUT', 'DELETE', 'HEAD', 'OPTIONS'] as const)('rejects %s /licenses', async (method) => {
+    const response = await app.inject({ method, url: '/licenses' });
+    expect(response.statusCode).toBe(405);
+  });
+
+  it('returns dependency licenses', async () => {
+    await app.close();
+    app = buildApp({ licensesFile: new URL('./fixtures/licenses.json', import.meta.url) });
+
+    const response = await app.inject({ method: 'GET', url: '/licenses' });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toMatch(/^application\/json/);
+    expect(response.json()).toEqual([{ name: 'fastify', version: '5.12.8', licenses: ['MIT'], text: 'MIT License' }]);
+  });
+
+  it('returns 404 for dependency licenses when the file is missing', async () => {
+    await app.close();
+    app = buildApp({ licensesFile: new URL('./fixtures/missing.json', import.meta.url) });
+
+    const response = await app.inject({ method: 'GET', url: '/licenses' });
+    expect(response.statusCode).toBe(404);
+  });
+
   it.each(['GET', 'PUT', 'DELETE', 'HEAD', 'OPTIONS'] as const)('rejects %s /oracle', async (method) => {
     const response = await app.inject({ method, url: '/oracle' });
     expect(response.statusCode).toBe(405);
